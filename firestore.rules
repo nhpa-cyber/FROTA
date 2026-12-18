@@ -1,0 +1,624 @@
+rules_version = '2';
+
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    // Global Safety Net (Default Deny)
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    // --- Reusable Global Primitives ---
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function isValidId(id) {
+      return id is string &&
+        id.size() >= 1 &&
+        id.size() <= 128 &&
+        id.matches('^[-a-zA-Z0-9_]+$');
+    }
+
+    function hasExactKeySet(k, keys) {
+      return k.hasAll(keys) && k.hasOnly(keys);
+    }
+
+    function hasExactKeys(m, keys) {
+      return hasExactKeySet(m.keys(), keys);
+    }
+
+    // --- Validation Blueprints ---
+    function isValidFleetMeta(data) {
+      return hasExactKeys(data, ['ownerId', 'lastUpdatedDisplay', 'initialized', 'createdAt', 'updatedAt']) &&
+        isValidId(data.ownerId) &&
+        data.lastUpdatedDisplay is string &&
+        data.lastUpdatedDisplay.size() >= 1 &&
+        data.lastUpdatedDisplay.size() <= 40 &&
+        data.initialized is bool &&
+        data.createdAt is timestamp &&
+        data.updatedAt is timestamp;
+    }
+
+    function isValidExpiryDates(exp) {
+      return exp is map &&
+        hasExactKeys(exp, ['crlv', 'ipva', 'antt', 'cnt', 'alvaraSanitario', 'extintor', 'cronotacografo']) &&
+        exp.crlv is string && exp.crlv.size() <= 40 &&
+        exp.ipva is string && exp.ipva.size() <= 40 &&
+        exp.antt is string && exp.antt.size() <= 40 &&
+        exp.cnt is string && exp.cnt.size() <= 40 &&
+        exp.alvaraSanitario is string && exp.alvaraSanitario.size() <= 40 &&
+        exp.extintor is string && exp.extintor.size() <= 40 &&
+        exp.cronotacografo is string && exp.cronotacografo.size() <= 40;
+    }
+
+    function isValidVehicleChecklist(chk) {
+      return chk is map &&
+        hasExactKeys(chk, [
+          'macaco', 'chaveRoda', 'caboForca', 'pinoCambao', 'triangulo',
+          'extintor', 'cofre', 'tacografo', 'step', 'plataforma',
+          'estribo', 'kitErgonomico', 'sensorCinto', 'cones', 'pneus'
+        ]) &&
+        chk.macaco is bool &&
+        chk.chaveRoda is bool &&
+        chk.caboForca is bool &&
+        chk.pinoCambao is bool &&
+        chk.triangulo is bool &&
+        chk.extintor is bool &&
+        chk.cofre is bool &&
+        chk.tacografo is bool &&
+        chk.step is bool &&
+        chk.plataforma is bool &&
+        chk.estribo is bool &&
+        chk.kitErgonomico is bool &&
+        chk.sensorCinto is bool &&
+        chk.cones is bool &&
+        chk.pneus is bool;
+    }
+
+    function isValidVehicle(data) {
+      return hasExactKeys(data, [
+          'id', 'ownerId', 'plate', 'fleetNumber', 'typeCode', 'category',
+          'sector', 'company', 'status', 'manufacturer', 'model',
+          'manufacturerModel', 'axles', 'yearFab', 'yearMod', 'color',
+          'logoBrand', 'operationYear', 'kmOrHours', 'unit', 'bodywork',
+          'tare', 'pbt', 'ownership', 'hbFrota', 'renavam', 'chassi',
+          'extinguisherSerial', 'tankCapacity', 'capacityPallets',
+          'cargoCapacity', 'fuelType', 'status2', 'fipeValue',
+          'currentValue', 'fipeCode', 'fleetAgeYears',
+          'replacementTermYears', 'replacementTermKmHours',
+          'expectedReplacementMonthYear', 'purchaseYear',
+          'fleetAgeYearMonths', 'finalStatus', 'expiryDates',
+          'checklist', 'photoUrl', 'periodBucket', 'lastUpdated',
+          'createdAt', 'updatedAt'
+        ]) &&
+        isValidId(data.id) &&
+        isValidId(data.ownerId) &&
+        data.plate is string && data.plate.size() >= 1 && data.plate.size() <= 20 &&
+        data.fleetNumber is string && data.fleetNumber.size() <= 40 &&
+        data.typeCode is string && data.typeCode.size() <= 40 &&
+        data.category in ['Caminhão', 'Moto', 'Cavalo Mecânico', 'Carreta', 'Frota Leve', 'Empilhadeira'] &&
+        data.sector in ['Distribuição', 'Vendas', 'Puxada', 'Armazém', 'Marketing'] &&
+        data.company in ['Pau Brasil Matriz', 'Pau Brasil Brejo', 'Terceirizados'] &&
+        data.status in ['Ativo', 'Parado'] &&
+        data.manufacturer is string && data.manufacturer.size() <= 80 &&
+        data.model is string && data.model.size() <= 120 &&
+        data.manufacturerModel is string && data.manufacturerModel.size() >= 1 && data.manufacturerModel.size() <= 160 &&
+        data.axles is string && data.axles.size() <= 30 &&
+        data.yearFab is number &&
+        data.yearMod is number &&
+        data.color is string && data.color.size() <= 40 &&
+        data.logoBrand is string && data.logoBrand.size() <= 40 &&
+        data.operationYear is string && data.operationYear.size() <= 30 &&
+        data.kmOrHours is number &&
+        data.kmOrHours >= 0 &&
+        data.unit in ['km', 'h'] &&
+        data.bodywork is string && data.bodywork.size() <= 60 &&
+        data.tare is string && data.tare.size() <= 40 &&
+        data.pbt is string && data.pbt.size() <= 40 &&
+        data.ownership in ['Próprio', 'Terceiro'] &&
+        data.hbFrota is bool &&
+        data.renavam is string && data.renavam.size() <= 40 &&
+        data.chassi is string && data.chassi.size() <= 40 &&
+        data.extinguisherSerial is string && data.extinguisherSerial.size() <= 50 &&
+        data.tankCapacity is string && data.tankCapacity.size() <= 40 &&
+        data.capacityPallets is string && data.capacityPallets.size() <= 30 &&
+        data.cargoCapacity is string && data.cargoCapacity.size() <= 40 &&
+        data.fuelType is string && data.fuelType.size() <= 40 &&
+        data.status2 is string && data.status2.size() <= 60 &&
+        data.fipeValue is number &&
+        data.fipeValue >= 0 &&
+        data.currentValue is number &&
+        data.currentValue >= 0 &&
+        data.fipeCode is string && data.fipeCode.size() <= 40 &&
+        data.fleetAgeYears is string && data.fleetAgeYears.size() <= 30 &&
+        data.replacementTermYears is string && data.replacementTermYears.size() <= 30 &&
+        data.replacementTermKmHours is string && data.replacementTermKmHours.size() <= 40 &&
+        data.expectedReplacementMonthYear is string && data.expectedReplacementMonthYear.size() <= 30 &&
+        data.purchaseYear is string && data.purchaseYear.size() <= 30 &&
+        data.fleetAgeYearMonths is string && data.fleetAgeYearMonths.size() <= 40 &&
+        data.finalStatus is string && data.finalStatus.size() <= 80 &&
+        isValidExpiryDates(data.expiryDates) &&
+        isValidVehicleChecklist(data.checklist) &&
+        data.photoUrl is string && data.photoUrl.size() <= 512 &&
+        data.periodBucket in ['30d', '6m', '12m'] &&
+        data.lastUpdated is string && data.lastUpdated.size() <= 40 &&
+        data.createdAt is timestamp &&
+        data.updatedAt is timestamp;
+    }
+
+    function isValidVehiclePhoto(data) {
+      return hasExactKeys(data, ['vehicleId', 'ownerId', 'plate', 'dataUrl', 'createdAt', 'updatedAt']) &&
+        isValidId(data.vehicleId) &&
+        isValidId(data.ownerId) &&
+        data.plate is string && data.plate.size() >= 1 && data.plate.size() <= 20 &&
+        data.dataUrl is string && data.dataUrl.size() >= 1 && data.dataUrl.size() <= 450000 &&
+        data.createdAt is timestamp &&
+        data.updatedAt is timestamp;
+    }
+
+    function isValidVehicleDocument(data) {
+      return hasExactKeys(data, [
+          'id', 'ownerId', 'vehicleId', 'plate', 'model', 'sector',
+          'type', 'status', 'expiryDate', 'protocol', 'responsible',
+          'createdAt', 'updatedAt'
+        ]) &&
+        isValidId(data.id) &&
+        isValidId(data.ownerId) &&
+        isValidId(data.vehicleId) &&
+        data.plate is string && data.plate.size() >= 1 && data.plate.size() <= 20 &&
+        data.model is string && data.model.size() >= 1 && data.model.size() <= 160 &&
+        data.sector in ['Distribuição', 'Vendas', 'Puxada', 'Armazém', 'Marketing'] &&
+        data.type in ['CRLV', 'IPVA', 'Cronotacógrafo', 'ANTT', 'Alvará Vigilância Sanitária', 'Extintor'] &&
+        data.status in ['Regular', 'A vencer', 'Vencido'] &&
+        data.expiryDate is string && data.expiryDate.size() <= 40 &&
+        data.protocol is string && data.protocol.size() <= 80 &&
+        data.responsible is string && data.responsible.size() <= 100 &&
+        data.createdAt is timestamp &&
+        data.updatedAt is timestamp;
+    }
+
+    function isValidVehicleEvidence(data) {
+      return hasExactKeys(data, [
+          'vehicleId', 'ownerId', 'plate', 'model', 'sector',
+          'crlv', 'cnt', 'antt', 'crlvFile', 'cntFile', 'anttFile',
+          'updatedDate', 'createdAt', 'updatedAt'
+        ]) &&
+        isValidId(data.vehicleId) &&
+        isValidId(data.ownerId) &&
+        data.plate is string && data.plate.size() >= 1 && data.plate.size() <= 20 &&
+        data.model is string && data.model.size() >= 1 && data.model.size() <= 160 &&
+        data.sector in ['Distribuição', 'Vendas', 'Puxada', 'Armazém', 'Marketing'] &&
+        data.crlv is bool &&
+        data.cnt is bool &&
+        data.antt is bool &&
+        data.crlvFile is string && data.crlvFile.size() <= 200 &&
+        data.cntFile is string && data.cntFile.size() <= 200 &&
+        data.anttFile is string && data.anttFile.size() <= 200 &&
+        data.updatedDate is string && data.updatedDate.size() <= 40 &&
+        data.createdAt is timestamp &&
+        data.updatedAt is timestamp;
+    }
+
+    function isValidLegalizedDoc(data) {
+      return hasExactKeys(data, [
+          'id', 'ownerId', 'folder', 'subfolder', 'fileName', 'fileType', 'fileSize',
+          'plate', 'expiryDate', 'referenceDate', 'notes', 'uploadedAt',
+          'fileDataUrl', 'createdAt', 'updatedAt'
+        ]) &&
+        isValidId(data.id) &&
+        isValidId(data.ownerId) &&
+        data.folder in ['ANTT', 'CONTRATO DE LOCAÇÃO VEICULAR', 'CRLV', 'CRONOTACÓGRAFOS', 'LAUDO DE VIGILÂNCIA SANITÁRIA'] &&
+        data.subfolder in ['', 'ENTREGA', 'FROTA LEVE', 'PUXADA'] &&
+        data.fileName is string && data.fileName.size() >= 1 && data.fileName.size() <= 200 &&
+        data.fileType is string && data.fileType.size() <= 120 &&
+        data.fileSize is number && data.fileSize >= 0 &&
+        data.plate is string && data.plate.size() <= 20 &&
+        data.expiryDate is string && data.expiryDate.size() <= 40 &&
+        data.referenceDate is string && data.referenceDate.size() <= 40 &&
+        data.notes is string && data.notes.size() <= 500 &&
+        data.uploadedAt is string && data.uploadedAt.size() <= 40 &&
+        data.fileDataUrl is string && data.fileDataUrl.size() <= 850000 &&
+        data.createdAt is timestamp &&
+        data.updatedAt is timestamp;
+    }
+
+    function isValidComplianceCheck(data) {
+      return hasExactKeys(data, [
+          'id', 'ownerId', 'month', 'operation', 'checkDate', 'unit', 'plate',
+          'crlvAno', 'cronotacografo', 'antt', 'contratoLocacao', 'notes',
+          'createdAt', 'updatedAt'
+        ]) &&
+        isValidId(data.id) &&
+        isValidId(data.ownerId) &&
+        data.month in [
+          'JANEIRO', 'FEVEREIRO', 'MARÇO', 'ABRIL', 'MAIO', 'JUNHO',
+          'JULHO', 'AGOSTO', 'SETEMBRO', 'OUTUBRO', 'NOVEMBRO', 'DEZEMBRO'
+        ] &&
+        data.operation in ['ENTREGA', 'PUXADA', 'FROTA LEVE'] &&
+        data.checkDate is string && data.checkDate.size() <= 40 &&
+        data.unit is string && data.unit.size() >= 1 && data.unit.size() <= 80 &&
+        data.plate is string && data.plate.size() >= 1 && data.plate.size() <= 20 &&
+        data.crlvAno in ['OK', 'NOK', 'N/A'] &&
+        data.cronotacografo in ['OK', 'NOK', 'N/A'] &&
+        data.antt in ['OK', 'NOK', 'N/A'] &&
+        data.contratoLocacao in ['OK', 'NOK', 'N/A'] &&
+        data.notes is string && data.notes.size() <= 500 &&
+        data.createdAt is timestamp &&
+        data.updatedAt is timestamp;
+    }
+
+    function isValidAcao5W2H(acao) {
+      return acao is map &&
+        hasExactKeys(acao, [
+          'o_que', 'por_que', 'como', 'responsavel', 'onde',
+          'inicio', 'termino', 'custo', 'status'
+        ]) &&
+        acao.o_que is string && acao.o_que.size() >= 1 && acao.o_que.size() <= 400 &&
+        acao.por_que is string && acao.por_que.size() >= 1 && acao.por_que.size() <= 400 &&
+        acao.como is string && acao.como.size() >= 1 && acao.como.size() <= 600 &&
+        acao.responsavel is string && acao.responsavel.size() >= 1 && acao.responsavel.size() <= 120 &&
+        acao.onde is string && acao.onde.size() >= 1 && acao.onde.size() <= 160 &&
+        acao.inicio is string && acao.inicio.size() <= 20 &&
+        acao.termino is string && acao.termino.size() <= 20 &&
+        acao.custo is string && acao.custo.size() >= 1 && acao.custo.size() <= 120 &&
+        acao.status in ['Concluída', 'Em andamento', 'Planejada'];
+    }
+
+    function isValidPlanoAcao(data) {
+      return hasExactKeys(data, [
+          'id', 'ownerId', 'titulo', 'veiculo', 'tipoManutencao',
+          'dataInicio', 'dataTermino', 'descricaoServico', 'problema',
+          'causa_raiz', 'acoes', 'acao_preventiva',
+          'indicador_acompanhamento', 'resultado_esperado',
+          'fotoEvidencia', 'fotoNome',
+          'createdAt', 'updatedAt'
+        ]) &&
+        isValidId(data.id) &&
+        isValidId(data.ownerId) &&
+        data.titulo is string && data.titulo.size() >= 1 && data.titulo.size() <= 200 &&
+        data.veiculo is string && data.veiculo.size() >= 1 && data.veiculo.size() <= 120 &&
+        data.tipoManutencao in [
+          'Corretiva', 'Preventiva', 'Preditiva',
+          'Socorro em rota', 'Pneus', 'Checklist NOK', 'Outros'
+        ] &&
+        data.dataInicio is string && data.dataInicio.size() >= 1 && data.dataInicio.size() <= 20 &&
+        data.dataTermino is string && data.dataTermino.size() <= 20 &&
+        data.descricaoServico is string && data.descricaoServico.size() >= 1 && data.descricaoServico.size() <= 2500 &&
+        data.problema is string && data.problema.size() >= 1 && data.problema.size() <= 1200 &&
+        data.causa_raiz is string && data.causa_raiz.size() >= 1 && data.causa_raiz.size() <= 1200 &&
+        data.acoes is list && data.acoes.size() >= 1 && data.acoes.size() <= 25 &&
+        isValidAcao5W2H(data.acoes[0]) &&
+        data.acao_preventiva is string && data.acao_preventiva.size() >= 1 && data.acao_preventiva.size() <= 1200 &&
+        data.indicador_acompanhamento is string && data.indicador_acompanhamento.size() >= 1 && data.indicador_acompanhamento.size() <= 300 &&
+        data.resultado_esperado is string && data.resultado_esperado.size() >= 1 && data.resultado_esperado.size() <= 1200 &&
+        data.fotoEvidencia is string && data.fotoEvidencia.size() <= 450000 &&
+        data.fotoNome is string && data.fotoNome.size() <= 160 &&
+        data.createdAt is timestamp &&
+        data.updatedAt is timestamp;
+    }
+
+    function isValidAgendaEvento(data) {
+      return hasExactKeys(data, [
+          'id', 'ownerId', 'titulo', 'descricao', 'data', 'hora',
+          'alertasAntesMinutos', 'categoria', 'concluido',
+          'createdAt', 'updatedAt'
+        ]) &&
+        isValidId(data.id) &&
+        isValidId(data.ownerId) &&
+        data.titulo is string && data.titulo.size() >= 1 && data.titulo.size() <= 200 &&
+        data.descricao is string && data.descricao.size() <= 1200 &&
+        data.data is string && data.data.size() == 10 && data.data.matches('^\\d{4}-\\d{2}-\\d{2}$') &&
+        data.hora is string && data.hora.size() == 5 && data.hora.matches('^\\d{2}:\\d{2}$') &&
+        data.alertasAntesMinutos is list &&
+        data.alertasAntesMinutos.size() >= 1 &&
+        data.alertasAntesMinutos.size() <= 10 &&
+        data.alertasAntesMinutos[0] is number &&
+        data.alertasAntesMinutos[0] >= 0 &&
+        data.alertasAntesMinutos[0] <= 43200 &&
+        data.categoria in ['Operacional', 'Manutenção', 'Reunião', 'Vencimento', 'Outro'] &&
+        data.concluido is bool &&
+        data.createdAt is timestamp &&
+        data.updatedAt is timestamp;
+    }
+
+    function isValidSocorroRota(data) {
+      return hasExactKeys(data, [
+          'id', 'ownerId', 'vehicleId', 'plate', 'fleetNumber', 'vehicleModel',
+          'region', 'driverName', 'occurredDate', 'categoria', 'defeito',
+          'causaRaiz', 'chegadaMinutos', 'atendimentoMinutos', 'custoTotal',
+          'distanciaKm', 'volumeDevolvidoHl', 'clientesNaoAtendidos',
+          'observacoes', 'createdAt', 'updatedAt'
+        ]) &&
+        isValidId(data.id) &&
+        isValidId(data.ownerId) &&
+        isValidId(data.vehicleId) &&
+        data.plate is string && data.plate.size() >= 1 && data.plate.size() <= 20 &&
+        data.fleetNumber is string && data.fleetNumber.size() <= 40 &&
+        data.vehicleModel is string && data.vehicleModel.size() <= 160 &&
+        data.region is string && data.region.size() >= 1 && data.region.size() <= 80 &&
+        data.driverName is string && data.driverName.size() >= 1 && data.driverName.size() <= 120 &&
+        data.occurredDate is string && data.occurredDate.size() == 10 && data.occurredDate.matches('^\\d{4}-\\d{2}-\\d{2}$') &&
+        data.categoria in ['Mecânica', 'Elétrica', 'Pneus', 'Outros'] &&
+        data.defeito is string && data.defeito.size() >= 1 && data.defeito.size() <= 200 &&
+        data.causaRaiz is string && data.causaRaiz.size() >= 1 && data.causaRaiz.size() <= 200 &&
+        data.chegadaMinutos is number && data.chegadaMinutos >= 0 && data.chegadaMinutos <= 10000 &&
+        data.atendimentoMinutos is number && data.atendimentoMinutos >= 0 && data.atendimentoMinutos <= 10000 &&
+        data.custoTotal is number && data.custoTotal >= 0 && data.custoTotal <= 10000000 &&
+        data.distanciaKm is number && data.distanciaKm >= 0 && data.distanciaKm <= 100000 &&
+        data.volumeDevolvidoHl is number && data.volumeDevolvidoHl >= 0 && data.volumeDevolvidoHl <= 100000 &&
+        data.clientesNaoAtendidos is number && data.clientesNaoAtendidos >= 0 && data.clientesNaoAtendidos <= 10000 &&
+        data.observacoes is string && data.observacoes.size() <= 1200 &&
+        data.createdAt is timestamp &&
+        data.updatedAt is timestamp;
+    }
+
+    // --- Collection Rules ---
+
+    // PII & RBAC collections remain closed when login is disabled
+    match /users/{userId} {
+      allow read, write: if false;
+    }
+
+    match /admins/{userId} {
+      allow read, write: if false;
+    }
+
+    match /fleetMeta/{metaId} {
+      allow get: if isValidId(metaId);
+      allow list: if existing().ownerId == 'pau-brasil-brejo';
+      allow create: if isValidId(metaId) &&
+        isValidFleetMeta(incoming()) &&
+        incoming().ownerId == 'pau-brasil-brejo' &&
+        incoming().ownerId == metaId &&
+        incoming().createdAt == request.time &&
+        incoming().updatedAt == request.time;
+      allow update: if isValidId(metaId) &&
+        isValidFleetMeta(incoming()) &&
+        incoming().ownerId == existing().ownerId &&
+        incoming().createdAt == existing().createdAt &&
+        incoming().updatedAt == request.time &&
+        incoming().diff(existing()).affectedKeys().hasOnly(['lastUpdatedDisplay', 'initialized', 'updatedAt']);
+      allow delete: if isValidId(metaId) && existing().ownerId == 'pau-brasil-brejo';
+    }
+
+    match /vehicles/{vehicleId} {
+      allow get: if isValidId(vehicleId);
+      allow list: if existing().ownerId == 'pau-brasil-brejo';
+      allow create: if isValidId(vehicleId) &&
+        isValidVehicle(incoming()) &&
+        incoming().ownerId == 'pau-brasil-brejo' &&
+        incoming().id == vehicleId &&
+        incoming().createdAt == request.time &&
+        incoming().updatedAt == request.time;
+      allow update: if isValidId(vehicleId) &&
+        isValidVehicle(incoming()) &&
+        incoming().id == existing().id &&
+        incoming().ownerId == existing().ownerId &&
+        incoming().createdAt == existing().createdAt &&
+        incoming().updatedAt == request.time &&
+        (
+          incoming().diff(existing()).affectedKeys().hasOnly(['status', 'status2', 'finalStatus', 'lastUpdated', 'updatedAt']) ||
+          incoming().diff(existing()).affectedKeys().hasOnly(['checklist', 'lastUpdated', 'updatedAt']) ||
+          incoming().diff(existing()).affectedKeys().hasOnly(['photoUrl', 'lastUpdated', 'updatedAt']) ||
+          incoming().diff(existing()).affectedKeys().hasOnly([
+            'plate', 'fleetNumber', 'typeCode', 'category', 'sector', 'company',
+            'status', 'manufacturer', 'model', 'manufacturerModel', 'axles',
+            'yearFab', 'yearMod', 'color', 'logoBrand', 'operationYear', 'kmOrHours',
+            'unit', 'bodywork', 'tare', 'pbt', 'ownership', 'hbFrota', 'renavam',
+            'chassi', 'extinguisherSerial', 'tankCapacity', 'capacityPallets',
+            'cargoCapacity', 'fuelType', 'status2', 'fipeValue', 'currentValue',
+            'fipeCode', 'fleetAgeYears', 'replacementTermYears',
+            'replacementTermKmHours', 'expectedReplacementMonthYear', 'purchaseYear',
+            'fleetAgeYearMonths', 'finalStatus', 'expiryDates', 'checklist',
+            'photoUrl', 'periodBucket', 'lastUpdated', 'updatedAt'
+          ])
+        );
+      allow delete: if isValidId(vehicleId) && existing().ownerId == 'pau-brasil-brejo';
+    }
+
+    match /vehiclePhotos/{vehicleId} {
+      allow get: if isValidId(vehicleId);
+      allow list: if existing().ownerId == 'pau-brasil-brejo';
+      allow create: if isValidId(vehicleId) &&
+        isValidVehiclePhoto(incoming()) &&
+        incoming().ownerId == 'pau-brasil-brejo' &&
+        incoming().vehicleId == vehicleId &&
+        incoming().createdAt == request.time &&
+        incoming().updatedAt == request.time &&
+        exists(/databases/$(database)/documents/vehicles/$(vehicleId)) &&
+        get(/databases/$(database)/documents/vehicles/$(vehicleId)).data.ownerId == incoming().ownerId;
+      allow update: if isValidId(vehicleId) &&
+        isValidVehiclePhoto(incoming()) &&
+        incoming().vehicleId == existing().vehicleId &&
+        incoming().ownerId == existing().ownerId &&
+        incoming().createdAt == existing().createdAt &&
+        incoming().updatedAt == request.time &&
+        incoming().diff(existing()).affectedKeys().hasOnly(['plate', 'dataUrl', 'updatedAt']);
+      allow delete: if isValidId(vehicleId) && existing().ownerId == 'pau-brasil-brejo';
+    }
+
+    match /documents/{docId} {
+      allow get: if isValidId(docId);
+      allow list: if existing().ownerId == 'pau-brasil-brejo';
+      allow create: if isValidId(docId) &&
+        isValidVehicleDocument(incoming()) &&
+        incoming().ownerId == 'pau-brasil-brejo' &&
+        incoming().id == docId &&
+        incoming().createdAt == request.time &&
+        incoming().updatedAt == request.time &&
+        exists(/databases/$(database)/documents/vehicles/$(incoming().vehicleId)) &&
+        get(/databases/$(database)/documents/vehicles/$(incoming().vehicleId)).data.ownerId == incoming().ownerId;
+      allow update: if isValidId(docId) &&
+        isValidVehicleDocument(incoming()) &&
+        incoming().id == existing().id &&
+        incoming().vehicleId == existing().vehicleId &&
+        incoming().ownerId == existing().ownerId &&
+        incoming().createdAt == existing().createdAt &&
+        incoming().updatedAt == request.time &&
+        (
+          incoming().diff(existing()).affectedKeys().hasOnly(['status', 'expiryDate', 'updatedAt']) ||
+          incoming().diff(existing()).affectedKeys().hasOnly([
+            'plate', 'model', 'sector', 'type', 'status',
+            'expiryDate', 'protocol', 'responsible', 'updatedAt'
+          ])
+        );
+      allow delete: if isValidId(docId) && existing().ownerId == 'pau-brasil-brejo';
+    }
+
+    match /evidences/{vehicleId} {
+      allow get: if isValidId(vehicleId);
+      allow list: if existing().ownerId == 'pau-brasil-brejo';
+      allow create: if isValidId(vehicleId) &&
+        isValidVehicleEvidence(incoming()) &&
+        incoming().ownerId == 'pau-brasil-brejo' &&
+        incoming().vehicleId == vehicleId &&
+        incoming().createdAt == request.time &&
+        incoming().updatedAt == request.time &&
+        exists(/databases/$(database)/documents/vehicles/$(vehicleId)) &&
+        get(/databases/$(database)/documents/vehicles/$(vehicleId)).data.ownerId == incoming().ownerId;
+      allow update: if isValidId(vehicleId) &&
+        isValidVehicleEvidence(incoming()) &&
+        incoming().vehicleId == existing().vehicleId &&
+        incoming().ownerId == existing().ownerId &&
+        incoming().createdAt == existing().createdAt &&
+        incoming().updatedAt == request.time &&
+        (
+          incoming().diff(existing()).affectedKeys().hasOnly(['crlv', 'crlvFile', 'updatedDate', 'updatedAt']) ||
+          incoming().diff(existing()).affectedKeys().hasOnly(['cnt', 'cntFile', 'updatedDate', 'updatedAt']) ||
+          incoming().diff(existing()).affectedKeys().hasOnly(['antt', 'anttFile', 'updatedDate', 'updatedAt']) ||
+          incoming().diff(existing()).affectedKeys().hasOnly([
+            'plate', 'model', 'sector', 'crlv', 'cnt', 'antt',
+            'crlvFile', 'cntFile', 'anttFile', 'updatedDate', 'updatedAt'
+          ])
+        );
+      allow delete: if isValidId(vehicleId) && existing().ownerId == 'pau-brasil-brejo';
+    }
+
+    match /legalizedDocs/{docId} {
+      allow get: if isValidId(docId);
+      allow list: if existing().ownerId == 'pau-brasil-brejo';
+      allow create: if isValidId(docId) &&
+        isValidLegalizedDoc(incoming()) &&
+        incoming().ownerId == 'pau-brasil-brejo' &&
+        incoming().id == docId &&
+        incoming().createdAt == request.time &&
+        incoming().updatedAt == request.time;
+      allow update: if isValidId(docId) &&
+        isValidLegalizedDoc(incoming()) &&
+        incoming().id == existing().id &&
+        incoming().ownerId == existing().ownerId &&
+        incoming().createdAt == existing().createdAt &&
+        incoming().updatedAt == request.time &&
+        incoming().diff(existing()).affectedKeys().hasOnly([
+          'folder', 'subfolder', 'fileName', 'fileType', 'fileSize', 'plate',
+          'expiryDate', 'referenceDate', 'notes', 'uploadedAt',
+          'fileDataUrl', 'updatedAt'
+        ]);
+      allow delete: if isValidId(docId) && existing().ownerId == 'pau-brasil-brejo';
+    }
+
+    match /complianceChecks/{checkId} {
+      allow get: if isValidId(checkId);
+      allow list: if existing().ownerId == 'pau-brasil-brejo';
+      allow create: if isValidId(checkId) &&
+        isValidComplianceCheck(incoming()) &&
+        incoming().ownerId == 'pau-brasil-brejo' &&
+        incoming().id == checkId &&
+        incoming().createdAt == request.time &&
+        incoming().updatedAt == request.time;
+      allow update: if isValidId(checkId) &&
+        isValidComplianceCheck(incoming()) &&
+        incoming().id == existing().id &&
+        incoming().ownerId == existing().ownerId &&
+        incoming().createdAt == existing().createdAt &&
+        incoming().updatedAt == request.time &&
+        (
+          incoming().diff(existing()).affectedKeys().hasOnly(['crlvAno', 'updatedAt']) ||
+          incoming().diff(existing()).affectedKeys().hasOnly(['cronotacografo', 'updatedAt']) ||
+          incoming().diff(existing()).affectedKeys().hasOnly(['antt', 'updatedAt']) ||
+          incoming().diff(existing()).affectedKeys().hasOnly(['contratoLocacao', 'updatedAt']) ||
+          incoming().diff(existing()).affectedKeys().hasOnly([
+            'month', 'operation', 'checkDate', 'unit', 'plate',
+            'crlvAno', 'cronotacografo', 'antt', 'contratoLocacao',
+            'notes', 'updatedAt'
+          ])
+        );
+      allow delete: if isValidId(checkId) && existing().ownerId == 'pau-brasil-brejo';
+    }
+
+    match /planos_acao/{planoId} {
+      allow get: if isValidId(planoId);
+      allow list: if existing().ownerId == 'pau-brasil-brejo';
+      allow create: if isValidId(planoId) &&
+        isValidPlanoAcao(incoming()) &&
+        incoming().ownerId == 'pau-brasil-brejo' &&
+        incoming().id == planoId &&
+        incoming().createdAt == request.time &&
+        incoming().updatedAt == request.time;
+      allow update: if isValidId(planoId) &&
+        isValidPlanoAcao(incoming()) &&
+        incoming().id == existing().id &&
+        incoming().ownerId == existing().ownerId &&
+        incoming().createdAt == existing().createdAt &&
+        incoming().updatedAt == request.time &&
+        incoming().diff(existing()).affectedKeys().hasOnly([
+          'titulo', 'veiculo', 'tipoManutencao', 'dataInicio', 'dataTermino',
+          'descricaoServico', 'problema', 'causa_raiz', 'acoes',
+          'acao_preventiva', 'indicador_acompanhamento', 'resultado_esperado',
+          'fotoEvidencia', 'fotoNome', 'updatedAt'
+        ]);
+      allow delete: if isValidId(planoId) && existing().ownerId == 'pau-brasil-brejo';
+    }
+
+    match /agenda_eventos/{eventoId} {
+      allow get: if isValidId(eventoId);
+      allow list: if existing().ownerId == 'pau-brasil-brejo';
+      allow create: if isValidId(eventoId) &&
+        isValidAgendaEvento(incoming()) &&
+        incoming().ownerId == 'pau-brasil-brejo' &&
+        incoming().id == eventoId &&
+        incoming().createdAt == request.time &&
+        incoming().updatedAt == request.time;
+      allow update: if isValidId(eventoId) &&
+        isValidAgendaEvento(incoming()) &&
+        incoming().id == existing().id &&
+        incoming().ownerId == existing().ownerId &&
+        incoming().createdAt == existing().createdAt &&
+        incoming().updatedAt == request.time &&
+        incoming().diff(existing()).affectedKeys().hasOnly([
+          'titulo', 'descricao', 'data', 'hora', 'alertasAntesMinutos',
+          'categoria', 'concluido', 'updatedAt'
+        ]);
+      allow delete: if isValidId(eventoId) && existing().ownerId == 'pau-brasil-brejo';
+    }
+
+    match /socorros_rota/{socorroId} {
+      allow get: if isValidId(socorroId);
+      allow list: if existing().ownerId == 'pau-brasil-brejo';
+      allow create: if isValidId(socorroId) &&
+        isValidSocorroRota(incoming()) &&
+        incoming().ownerId == 'pau-brasil-brejo' &&
+        incoming().id == socorroId &&
+        incoming().createdAt == request.time &&
+        incoming().updatedAt == request.time;
+      allow update: if isValidId(socorroId) &&
+        isValidSocorroRota(incoming()) &&
+        incoming().id == existing().id &&
+        incoming().ownerId == existing().ownerId &&
+        incoming().createdAt == existing().createdAt &&
+        incoming().updatedAt == request.time &&
+        incoming().diff(existing()).affectedKeys().hasOnly([
+          'vehicleId', 'plate', 'fleetNumber', 'vehicleModel', 'region',
+          'driverName', 'occurredDate', 'categoria', 'defeito', 'causaRaiz',
+          'chegadaMinutos', 'atendimentoMinutos', 'custoTotal', 'distanciaKm',
+          'volumeDevolvidoHl', 'clientesNaoAtendidos', 'observacoes', 'updatedAt'
+        ]);
+      allow delete: if isValidId(socorroId) && existing().ownerId == 'pau-brasil-brejo';
+    }
+  }
+}

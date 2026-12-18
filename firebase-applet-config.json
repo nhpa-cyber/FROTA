@@ -1,0 +1,12 @@
+{
+  "projectId": "banco-01-teste",
+  "appId": "1:1044611051424:web:a1e8604cb6749a5d503ec5",
+  "apiKey": "AIzaSyBZRnmzwOasWM84NMX5Wqyr_E8DuxF0z1c",
+  "authDomain": "banco-01-teste.firebaseapp.com",
+  "firestoreDatabaseId": "(default)",
+  "storageBucket": "banco-01-teste.firebasestorage.app",
+  "messagingSenderId": "1044611051424",
+  "measurementId": "",
+  "oAuthClientId": "1044611051424-unvn4nkaghphd25kot7sb6s71hn8hevp.apps.googleusercontent.com",
+  "recaptchaSiteKey": ""
+}
